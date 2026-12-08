@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pembaca File MD & Diagram</title>
+
+    <!-- Filter peringatan Tailwind CDN di konsol developer -->
+    <script>
+        const _origWarn = console.warn;
+        console.warn = function (...args) {
+            if (args[0] && typeof args[0] === 'string' && args[0].includes('cdn.tailwindcss.com should not be used in production')) {
+                return;
+            }
+            _origWarn.apply(console, args);
+        };
+    </script>
+
+    <!-- Tailwind CSS v3 + Typography Plugin (Dimuat tunggal & andal) -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+
+    <!-- Marked.js untuk parsing Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- DOMPurify untuk keamanan sanitasi HTML -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+
+    <!-- Mermaid.js untuk render diagram interaktif -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+
+    <!-- Highlight.js untuk pewarnaan syntax kode -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+
+    <style>
+        textarea:focus {
+            outline: none;
+            box-shadow: none;
+        }
+
+        .mermaid-host {
+            transition: all 0.25s ease;
+            min-height: 64px;
+        }
+
+        .mermaid-host svg {
+            max-width: 100% !important;
+            height: auto !important;
+        }
+
+        #preview [align="center"] img {
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Scrollbar Halus & Estetis */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f8fafc;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Styling Accordion Details Bawaan Markdown */
+        details {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.85rem;
+            margin-bottom: 1.5rem;
+            background-color: #ffffff;
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04);
+            overflow: hidden;
+        }
+
+        details[open] {
+            border-color: #93c5fd;
+            box-shadow: 0 4px 6px -1px rgb(59 130 246 / 0.08);
+        }
+
+        summary {
+            cursor: pointer;
+            padding: 1rem 1.25rem;
+            font-weight: 700;
+            background-color: #f8fafc;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            user-select: none;
+        }
+
+        summary::-webkit-details-marker {
+            display: none;
+        }
+
+        summary::after {
+            content: "▼";
+            font-size: 0.75rem;
+            color: #64748b;
+            transition: transform 0.25s ease;
+        }
+
+        details[open] summary::after {
+            transform: rotate(180deg);
+        }
+
+        /* Wrapper Tabel Lebar agar Responsif */
+        .table-scroll-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            margin: 1.25rem 0;
+            border-radius: 0.75rem;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+        }
+
+        .table-scroll-wrapper table {
+            margin: 0 !important;
+            border: none !important;
+            width: 100%;
+        }
+
+        /* Standarisasi Header Tabel Center Horizontal & Vertikal + Anti-Clip */
+        #preview table thead th,
+        #preview table th {
+            text-align: center !important;
+            vertical-align: middle !important;
+            overflow-wrap: break-word;
+            word-break: normal;
+        }
+
+        #preview table th:first-child,
+        #preview table td:first-child {
+            min-width: 28px;
+        }
+
+        #preview table th > div,
+        #preview table th > div[align] {
+            text-align: center !important;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        #preview table td {
+            overflow-wrap: break-word;
+            word-break: normal;
+        }
+
+        #preview table th code,
+        #preview table td code {
+            white-space: normal !important;
+            overflow-wrap: break-word !important;
+            word-break: normal !important;
+        }
+
+        body.printing-active #preview {
+            width: var(--print-target-width, 980px) !important;
+            max-width: var(--print-target-width, 980px) !important;
+            padding: 0 !important;
+        }
+
+        body.printing-active .tab-pane {
+            display: block !important;
+        }
+
+        body.printing-active .table-scroll-wrapper {
+            overflow: visible !important;
+        }
+
+        body.printing-active .table-scroll-wrapper.wide-table table {
+            font-size: 6.5pt !important;
+        }
+
+        body.printing-active .table-scroll-wrapper.wide-table th,
+        body.printing-active .table-scroll-wrapper.wide-table td {
+            padding: 3px 4px !important;
+            line-height: 1.25 !important;
+        }
+
+        body.printing-active.print-portrait .table-scroll-wrapper.wide-table table {
+            font-size: 6pt !important;
+        }
+
+        /* Rumus Matematika Inline */
+        .math-inline {
+            font-family: 'Cambria Math', 'Times New Roman', serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            padding: 0.05rem 0.35rem;
+            border-radius: 0.25rem;
+            font-size: 0.95em;
+            white-space: nowrap;
+        }
+
+        /* Standar Cetak / Simpan PDF (A4 Baku) */
+        @media print {
+
+            header,
+            #sidebar-toc,
+            #panel-editor,
+            #modal-print,
+            #preview-subbar,
+            #tab-filter-bar {
+                display: none !important;
+            }
+
+            body,
+            main,
+            #panel-preview,
+            #preview-container {
+                overflow: visible !important;
+                height: auto !important;
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            #preview {
+                max-width: 100% !important;
+                width: 100% !important;
+                padding: 0 !important;
+            }
+
+            .tab-pane {
+                display: block !important;
+            }
+
+            .print-block {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                margin-bottom: 1.5rem !important;
+            }
+
+            h1,
+            h2,
+            h3,
+            h4 {
+                page-break-after: avoid !important;
+                break-after: avoid !important;
+            }
+
+            .table-scroll-wrapper {
+                overflow: visible !important;
+                border: none !important;
+                box-shadow: none !important;
+                max-width: 100% !important;
+            }
+
+            table {
+                page-break-inside: auto !important;
+                break-inside: auto !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                font-size: 7.5pt !important;
+            }
+
+            thead {
+                display: table-header-group !important;
+            }
+
+            #preview table th {
+                text-align: center !important;
+                vertical-align: middle !important;
+            }
+
+            #preview .table-scroll-wrapper.wide-table table {
+                font-size: 6.5pt !important;
+            }
+
+            #preview .table-scroll-wrapper.wide-table th,
+            #preview .table-scroll-wrapper.wide-table td {
+                padding: 3px 4px !important;
+                line-height: 1.25 !important;
+            }
+
+            body.print-portrait #preview .table-scroll-wrapper.wide-table table {
+                font-size: 6pt !important;
+            }
+
+            tr {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+
+            .mermaid-host {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                max-width: 100% !important;
+                text-align: center !important;
+            }
+
+            .mermaid-host svg {
+                max-width: 100% !important;
+                max-height: 220mm !important;
+                height: auto !important;
+                display: block !important;
+                margin: 0 auto !important;
+            }
+
+            body.print-landscape .mermaid-host svg {
+                max-height: 155mm !important;
+            }
+
+            pre {
+                page-break-inside: auto !important;
+                break-inside: auto !important;
+                font-size: 7.5pt !important;
+                white-space: pre-wrap !important;
+                word-break: break-all !important;
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-50 h-screen flex flex-col font-sans overflow-hidden">
+
+    <!-- Overlay Drag & Drop File -->
+    <div id="drop-overlay"
+        class="fixed inset-0 z-50 bg-blue-900/60 backdrop-blur-sm hidden flex-col items-center justify-center p-6 pointer-events-none">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl border-2 border-dashed border-blue-500 text-center max-w-md">
+            <div class="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">Lepaskan Berkas Markdown di Sini</h3>
+            <p class="text-xs text-slate-500 mt-1">Mendukung berkas .md, .markdown, dan .txt</p>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header
+        class="bg-white shadow-sm border-b border-slate-200 px-4 sm:px-6 py-2.5 flex justify-between items-center gap-3 z-30 shrink-0">
+        <!-- Sisi Kiri: Toggle Daftar Isi & Judul Aplikasi -->
+        <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
+                <div class="bg-blue-600 p-1.5 rounded-lg shadow-sm text-white">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                        </path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold text-slate-800 leading-tight">Pembaca File MD & Diagram
+                    </h1>
+                    <p class="text-[11px] text-slate-500 hidden sm:block">by ; Yohanes Budi Satrio
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sisi Kanan: Menu Aksi (Editor, Cetak PDF, Buka File) -->
+        <div class="flex items-center gap-2">
+            <!-- Status Render Diagram -->
+            <div id="mermaid-progress-badge"
+                class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600">
+                <span id="toc-count-badge"
+                    class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Memuat...
+                </span>
+
+                <span id="mermaid-progress-dot" class="w-2 h-2 rounded-full bg-blue-500 animate-ping"></span>
+                <span id="mermaid-progress-text">Merender diagram...</span>
+            </div>
+
+            <button id="btn-toggle-toc" type="button" onclick="toggleToc()"
+                class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                title="Tampilkan / Sembunyikan Daftar Isi (Alt + T)">
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 6h16M4 10h16M4 14h16M4 18h16"></path>
+                </svg>
+                <span id="label-toggle-toc">Daftar Isi</span>
+            </button>
+
+            <!-- Tombol Cetak / Simpan PDF (Format A4 Baku) -->
+            <button id="btn-print-doc" type="button" onclick="openPrintModal()"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
+                title="Cetak atau Simpan Dokumen ke Format PDF (A4)">
+                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                    </path>
+                </svg>
+                <span>Cetak / Simpan PDF</span>
+            </button>
+
+            <!-- Tombol Tampilkan / Sembunyikan Editor Markdown -->
+            <button id="btn-toggle-editor" type="button" onclick="toggleEditor()"
+                class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+                title="Tampilkan / Sembunyikan Kode Sumber README.md (Shortcut: Alt + M)">
+                <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
+                </svg>
+                <span id="label-toggle-editor">Tampilkan Editor</span>
+            </button>
+
+            <!-- Tombol Buka / Unggah File .md -->
+            <label for="file-upload"
+                class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg shadow-sm text-xs font-medium transition-colors flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                </svg>
+                <span>Unggah File .md</span>
+            </label>
+            <input id="file-upload" type="file" accept=".md, .txt, .markdown" class="hidden" />
+        </div>
+    </header>
+
+    <!-- Main Workspace Container -->
+    <main class="flex-1 flex overflow-hidden relative">
+
+        <!-- ========================================================================= -->
+        <!-- SISI KIRI: SIDEBAR DAFTAR ISI (TABLE OF CONTENTS)                         -->
+        <!-- ========================================================================= -->
+        <aside id="sidebar-toc"
+            class="w-72 sm:w-80 shrink-0 bg-white border-r border-slate-200 flex flex-col h-full z-20 transition-all duration-300 ease-in-out hidden -ml-80">
+            <!-- Header Sidebar TOC -->
+            <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="p-1 bg-blue-100 text-blue-700 rounded-md">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M4 6h16M4 10h16M4 14h16M4 18h16"></path>
+                        </svg>
+                    </span>
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Daftar Isi</h2>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="toggleToc()"
+                        class="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-200 transition-colors cursor-pointer"
+                        title="Tutup Daftar Isi (Alt + T)">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Input Filter / Pencarian Cepat di Daftar Isi -->
+            <div class="p-2.5 border-b border-slate-200 bg-white">
+                <div class="relative">
+                    <input id="toc-search" type="text" placeholder="Filter bab & judul..."
+                        oninput="filterTocItems(this.value)"
+                        class="w-full text-xs px-2.5 py-1.5 pl-7 bg-slate-50 border border-slate-300 rounded-lg text-slate-700 placeholder-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all" />
+                    <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2 pointer-events-none" fill="none"
+                        stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- List Pohon Hierarki Daftar Isi -->
+            <nav id="toc-container" class="flex-1 overflow-y-auto p-2 space-y-0.5 text-xs">
+                <!-- Diisi otomatis oleh JavaScript buildTocFromPreview() -->
+            </nav>
+
+            <!-- Footer Sidebar: Shortcut Info -->
+            <div
+                class="p-2 border-t border-slate-200 bg-slate-50 text-[10px] text-slate-500 flex justify-between items-center">
+                <span>Navigasi Cepat</span>
+                <div class="flex gap-1.5">
+                    <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono shadow-sm">Alt+T</kbd>
+                    <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono shadow-sm">Alt+M</kbd>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ========================================================================= -->
+        <!-- AREA TENGAH: HASIL PREVIEW DOKUMEN & DIAGRAM                              -->
+        <!-- ========================================================================= -->
+        <section id="panel-preview" class="flex-1 h-full bg-slate-50 flex flex-col overflow-hidden min-w-0">
+            <!-- Sub-Bar Status Bacaan & Filter Tab -->
+            <div id="preview-subbar"
+                class="bg-white border-b border-slate-200 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                <!-- Navigasi Cepat Tab (Muncul otomatis jika dokumen memiliki <details id="tab-...">) -->
+                <div id="tab-filter-bar" class="hidden items-center gap-1 flex-wrap"></div>
+            </div>
+
+            <!-- Kontainer Scroll Utama Pratinjau -->
+            <div id="preview-container" class="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-12 scroll-smooth">
+                <div id="preview" class="
+                    prose prose-slate max-w-none 
+                    prose-headings:text-slate-800 prose-headings:scroll-mt-12
+                    prose-a:text-blue-600 prose-a:no-underline hover:prose-a:underline
+                    prose-table:border-collapse prose-table:w-full
+                    prose-th:border prose-th:border-slate-300 prose-th:bg-slate-100 prose-th:p-2.5 prose-th:text-center prose-th:align-middle prose-th:text-xs
+                    prose-td:border prose-td:border-slate-300 prose-td:p-2.5 prose-td:text-xs prose-td:align-top
+                    prose-pre:bg-slate-900 prose-pre:p-4 prose-pre:rounded-xl
+                    prose-img:rounded-xl prose-img:shadow-md
+                ">
+                    <!-- Konten hasil render akan dimuat di sini oleh JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================================= -->
+        <!-- SISI KANAN: PANEL EDITOR KODE MARKDOWN (COLLAPSIBLE / LIVE EDIT)           -->
+        <!-- ========================================================================= -->
+        <section id="panel-editor"
+            class="w-full md:w-1/2 lg:w-5/12 h-full border-l border-slate-200 bg-white flex flex-col transition-all duration-300 ease-in-out hidden shrink-0 z-10 shadow-lg">
+            <div class="bg-slate-100 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">Kode Sumber Markdown</span>
+                    <span
+                        class="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-mono font-semibold">Live
+                        Editor</span>
+                </div>
+                <button type="button" onclick="toggleEditor()"
+                    class="text-slate-500 hover:text-slate-800 text-xs font-bold px-2 py-0.5 rounded hover:bg-slate-200 transition-colors"
+                    title="Tutup Panel Editor (Alt + M)">
+                    ✕ Tutup
+                </button>
+            </div>
+            <textarea id="editor"
+                class="flex-1 w-full p-4 resize-none font-mono text-xs text-slate-800 bg-white leading-relaxed focus:outline-none"
+                placeholder="Ketik atau paste kode Markdown di sini..."></textarea>
+        </section>
+
+    </main>
+
+    <!-- Modal Pilihan Cetak PDF A4 Baku -->
+    <div id="modal-print"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm hidden">
+        <div
+            class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden transform transition-all">
+            <!-- Modal Header -->
+            <div
+                class="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-4 text-white flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="p-2 bg-white/20 rounded-lg">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                            </path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold leading-tight">Cetak / Simpan PDF (A4 Baku)</h3>
+                        <p class="text-xs text-emerald-100">Standar Margin: Kiri 2 cm | Atas 1 cm | Bawah 1 cm | Kanan 1
+                            cm</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closePrintModal()"
+                    class="text-white/80 hover:text-white hover:bg-white/10 p-1.5 rounded-lg transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-6 space-y-4">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 space-y-1.5">
+                    <div class="flex justify-between items-center font-bold">
+                        <span>📄 Format Kertas:</span>
+                        <span id="badge-paper-format"
+                            class="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">A4
+                            Landscape (Mendatar)</span>
+                    </div>
+                    <div class="flex justify-between text-slate-600">
+                        <span>Margin Kiri: <strong class="text-blue-700 font-semibold">2 cm (Jilid)</strong></span>
+                        <span>Margin Lain: <strong class="text-slate-800">1 cm (Atas/Bawah/Kanan)</strong></span>
+                    </div>
+                </div>
+
+                <!-- Pilihan Orientasi -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Pilih Orientasi
+                        Kertas:</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <label id="label-orient-landscape"
+                            class="flex items-start gap-2.5 p-3 border-2 border-emerald-500 bg-emerald-50/50 rounded-xl cursor-pointer hover:bg-emerald-50 transition-all">
+                            <input type="radio" name="printOrientation" value="landscape" checked
+                                class="mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                            <div class="text-xs">
+                                <div class="flex items-center gap-1.5 font-bold text-slate-800">
+                                    <span>🖥️ Landscape</span>
+                                    <span
+                                        class="text-[9px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-bold uppercase">Rekomendasi</span>
+                                </div>
+                                <span class="text-slate-600 block text-[11px] mt-0.5 leading-tight">Sangat rapi untuk
+                                    tabel matriks 6 kolom & sequence diagram luas.</span>
+                            </div>
+                        </label>
+
+                        <label id="label-orient-portrait"
+                            class="flex items-start gap-2.5 p-3 border-2 border-slate-200 bg-white rounded-xl cursor-pointer hover:bg-slate-50 transition-all">
+                            <input type="radio" name="printOrientation" value="portrait"
+                                class="mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                            <div class="text-xs">
+                                <span class="font-bold text-slate-800 block">📄 Portrait</span>
+                                <span class="text-slate-600 block text-[11px] mt-0.5 leading-tight">Format buku standar
+                                    tegak. Tata letak responsif.</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Tombol Eksekusi Cetak -->
+                <div class="pt-3 flex gap-2.5">
+                    <button type="button" onclick="closePrintModal()"
+                        class="w-1/3 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-all">
+                        Batal
+                    </button>
+                    <button id="btn-confirm-print" type="button" onclick="startPrintFromModal()"
+                        class="w-2/3 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md transition-all flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                            </path>
+                        </svg>
+                        <span id="label-confirm-print">Mulai Cetak / Simpan PDF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logika Interaktif, Sanitasi Mermaid, LaTeX Parser, & Lazy Renderer -->
+    <script>
+        // Inisialisasi konfigurasi Mermaid.js
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'default',
+            securityLevel: 'loose',
+            fontFamily: 'inherit',
+            flowchart: { htmlLabels: true, curve: 'basis' },
+            sequence: { useMaxWidth: true, wrap: true }
+        });
+
+        const STORAGE_KEY_MD = 'thunderbird_portable_cached_readme_v1';
+        let mermaidStore = [];
+        let currentRenderRunId = 0;
+        let mermaidObserver = null;
+        let scrollSpyAttached = false;
+
+        // Helper Escape HTML Aman
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // =========================================================================
+        // NORMALISASI OTOMATIS SINTAKS MERMAID (AUTO-HEAL PARSER)
+        // =========================================================================
+        function normalizeMermaidSyntax(rawCode) {
+            let code = String(rawCode || '').trim();
+
+            // 1. Amankan literal <script> di dalam diagram agar tidak memicu script tag
+            code = code.replace(/<\s*\/?\s*script\s*>/gi, (m) => m.replace(/</g, '‹').replace(/>/g, '›'));
+
+            // 2. Amankan literal &lt;input ...&gt; di dalam label node agar tidak menjadi elemen <input> hidup
+            code = code.replace(/&lt;input\b([^&]*?)&gt;/gi, '‹input$1›');
+
+            // 3. Jika tipe diagram adalah flowchart / graph, bungkus label panah (-- label -->) yang belum memakai tanda kutip
+            const isFlowchart = /^\s*(flowchart|graph)\b/i.test(code);
+            if (isFlowchart) {
+                code = code.split('\n').map(line => {
+                    const trimmed = line.trim();
+                    if (trimmed.startsWith('%%') || trimmed.startsWith('subgraph') || trimmed.startsWith('style')) {
+                        return line;
+                    }
+                    return line.replace(/(--\s+)(?!")([^\n"-][^\n"]*?)(\s+-->)/g, (full, prefix, label, suffix) => {
+                        const cleanLabel = label.trim().replace(/"/g, "'");
+                        return `${prefix}"${cleanLabel}"${suffix}`;
+                    });
+                }).join('\n');
+            }
+
+            return code;
+        }
+
+        // =========================================================================
+        // PARSER RUMUS MATEMATIKA LATEX INLINE ($...$) & GITHUB CALLOUT ALERTS
+        // =========================================================================
+        function convertLatexFragment(tex) {
+            let s = tex.trim();
+            s = s.replace(/_\{\\text\{([^}]*)\}\}/g, '<sub>$1</sub>');
+            s = s.replace(/\^\{\\text\{([^}]*)\}\}/g, '<sup>$1</sup>');
+            s = s.replace(/\\text\{([^}]*)\}/g, '$1');
+            s = s.replace(/_\{([^}]*)\}/g, '<sub>$1</sub>');
+            s = s.replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>');
+            s = s.replace(/_([a-zA-Z0-9])/g, '<sub>$1</sub>');
+            s = s.replace(/\^([a-zA-Z0-9])/g, '<sup>$1</sup>');
+            s = s.replace(/\{-\}/g, '–');
+            const symbols = {
+                '\\ge': '≥', '\\geq': '≥',
+                '\\le': '≤', '\\leq': '≤',
+                '\\ne': '≠', '\\neq': '≠',
+                '\\times': '×', '\\cdot': '·',
+                '\\rightarrow': '→', '\\to': '→',
+                '\\leftarrow': '←', '\\leftrightarrow': '↔',
+                '\\Rightarrow': '⇒', '\\Leftarrow': '⇐',
+                '\\infty': '∞', '\\approx': '≈',
+                '\\pm': '±', '\\Delta': 'Δ',
+                '\\%': '%', '\\_': '_'
+            };
+            for (const [k, v] of Object.entries(symbols)) {
+                s = s.split(k).join(v);
+            }
+            return s;
+        }
+
+        function preprocessMarkdownFeatures(md) {
+            const protectedBlocks = [];
+            let processed = md.replace(/```[\s\S]*?```|`[^`\n]+`/g, (match) => {
+                const idx = protectedBlocks.length;
+                protectedBlocks.push(match);
+                return `@@PROTECTED_CODE_${idx}@@`;
+            });
+
+            // 1. Konversi GitHub Alert Callouts (> [!WARNING], > [!IMPORTANT], dll.)
+            processed = processed.replace(/^(\s*(?:-\s+)?>\s*)\[!(WARNING|IMPORTANT|NOTE|TIP|CAUTION)\]\s*\n((?:\s*>.*\n?)*)/gim, (match, prefix, type, bodyLines) => {
+                const cleanBody = bodyLines.replace(/^\s*>\s?/gm, '').trim();
+                const upper = type.toUpperCase();
+                const styles = {
+                    WARNING: { bg: 'bg-amber-50 border-amber-400 text-amber-900', badge: 'bg-amber-600 text-white', label: '⚠️ PERINGATAN KEAMANAN (WARNING)' },
+                    IMPORTANT: { bg: 'bg-blue-50 border-blue-400 text-blue-900', badge: 'bg-blue-600 text-white', label: '🛡️ MANDAT PENTING (IMPORTANT)' },
+                    CAUTION: { bg: 'bg-red-50 border-red-400 text-red-900', badge: 'bg-red-600 text-white', label: '🚨 PERHATIAN KRITIS (CAUTION)' },
+                    NOTE: { bg: 'bg-slate-100 border-slate-400 text-slate-800', badge: 'bg-slate-700 text-white', label: 'ℹ️ CATATAN (NOTE)' },
+                    TIP: { bg: 'bg-emerald-50 border-emerald-400 text-emerald-900', badge: 'bg-emerald-600 text-white', label: '💡 TIPS (TIP)' }
+                }[upper] || { bg: 'bg-slate-100 border-slate-400 text-slate-800', badge: 'bg-slate-700 text-white', label: upper };
+
+                const indent = prefix.includes('-') ? '   ' : '';
+                return `${indent}<div class="my-4 p-4 rounded-xl border-l-4 ${styles.bg} shadow-sm not-prose"><div class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded mb-1.5 ${styles.badge}">${styles.label}</div><div class="text-xs leading-relaxed">${marked.parseInline(cleanBody)}</div></div>\n`;
+            });
+
+            // 2. Konversi Checkbox Tabel ([x] PASSED)
+            processed = processed.replace(/\|\s*\[x\]\s*\*\*([^*|]+)\*\*\s*\|/gi, '| <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">✓ $1</span> |');
+
+            // 3. Konversi Tautan Berkas Lokal (file:.../path)
+            processed = processed.replace(/\[([^\]]+)\]\(file:([^)]+)\)/g, (m, label, filePath) => {
+                const cleanPath = escapeHtml(filePath.replace(/^\.\.\.\//, ''));
+                return `<code class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[11px]" title="Lokasi File: ${cleanPath}">📄 ${escapeHtml(label)}</code>`;
+            });
+
+            // 4. Konversi Rumus Matematika Inline LaTeX ($...$)
+            processed = processed.replace(/\$([^$\n]+?)\$/g, (match, tex) => {
+                if (/^\d+(\.\d+)?(\s|$)/.test(tex.trim())) return match;
+                return `<span class="math-inline">${convertLatexFragment(tex)}</span>`;
+            });
+
+            processed = processed.replace(/@@PROTECTED_CODE_(\d+)@@/g, (_, idx) => protectedBlocks[Number(idx)]);
+            return processed;
+        }
+
+        // =========================================================================
+        // KONFIGURASI MARKED.JS DENGAN ISOLASI MERMAID & PEMBUNGKUS TABEL
+        // =========================================================================
+        const langAliasMap = {
+            env: 'ini',
+            dotenv: 'ini',
+            nginx: 'apache',
+            powershell: 'bash',
+            ps1: 'bash',
+            text: 'plaintext',
+            txt: 'plaintext'
+        };
+
+        marked.use({
+            breaks: true,
+            gfm: true,
+            renderer: {
+                code(token) {
+                    const codeText = typeof token === 'object' ? token.text : token;
+                    const rawLang = (typeof token === 'object' ? token.lang : arguments[1]) || '';
+                    const language = rawLang.trim().toLowerCase();
+
+                    if (language === 'mermaid') {
+                        const idx = mermaidStore.length;
+                        mermaidStore.push(codeText);
+                        return `<div class="mermaid-host flex justify-center my-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200 w-full overflow-x-auto not-prose" data-mermaid-idx="${idx}">
+                            <div class="flex items-center gap-2 text-xs text-slate-400 py-6 font-mono">
+                                <span class="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+                                Memuat visualisasi diagram #${idx + 1}...
+                            </div>
+                        </div>`;
+                    }
+
+                    const mappedLang = langAliasMap[language] || language;
+                    if (mappedLang && hljs.getLanguage(mappedLang)) {
+                        try {
+                            const highlighted = hljs.highlight(codeText, { language: mappedLang }).value;
+                            return `<pre><code class="hljs language-${escapeHtml(mappedLang)}">${highlighted}</code></pre>`;
+                        } catch (e) {
+                            console.error('Highlight error:', e);
+                        }
+                    }
+
+                    return `<pre><code class="hljs">${escapeHtml(codeText)}</code></pre>`;
+                }
+            }
+        });
+
+        const editor = document.getElementById('editor');
+        const preview = document.getElementById('preview');
+        const fileUpload = document.getElementById('file-upload');
+        let isEditorOpen = false;
+        let isTocOpen = false;
+
+        // =========================================================================
+        // TOGGLE DAFTAR ISI & EDITOR
+        // =========================================================================
+        function toggleToc() {
+            isTocOpen = !isTocOpen;
+            const sidebar = document.getElementById('sidebar-toc');
+            const btn = document.getElementById('btn-toggle-toc');
+            const icon = btn ? btn.querySelector('svg') : null;
+            if (!sidebar) return;
+
+            if (isTocOpen) {
+                sidebar.classList.remove('hidden', '-ml-80');
+                if (btn) {
+                    btn.classList.add('bg-blue-50', 'hover:bg-blue-100', 'text-blue-700', 'border-blue-300');
+                    btn.classList.remove('bg-slate-100', 'hover:bg-slate-200', 'text-slate-700', 'border-slate-300');
+                }
+                if (icon) {
+                    icon.classList.add('text-blue-600');
+                    icon.classList.remove('text-slate-600');
+                }
+            } else {
+                sidebar.classList.add('hidden', '-ml-80');
+                if (btn) {
+                    btn.classList.remove('bg-blue-50', 'hover:bg-blue-100', 'text-blue-700', 'border-blue-300');
+                    btn.classList.add('bg-slate-100', 'hover:bg-slate-200', 'text-slate-700', 'border-slate-300');
+                }
+                if (icon) {
+                    icon.classList.remove('text-blue-600');
+                    icon.classList.add('text-slate-600');
+                }
+            }
+        }
+
+        function toggleEditor() {
+            isEditorOpen = !isEditorOpen;
+            const panelEditor = document.getElementById('panel-editor');
+            const btnToggle = document.getElementById('btn-toggle-editor');
+            const labelToggle = document.getElementById('label-toggle-editor');
+            if (!panelEditor) return;
+
+            if (isEditorOpen) {
+                panelEditor.classList.remove('hidden');
+                if (labelToggle) labelToggle.textContent = 'Sembunyikan Editor';
+                if (btnToggle) {
+                    btnToggle.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+                    btnToggle.classList.remove('bg-slate-100', 'text-slate-700');
+                }
+            } else {
+                panelEditor.classList.add('hidden');
+                if (labelToggle) labelToggle.textContent = 'Tampilkan Editor';
+                if (btnToggle) {
+                    btnToggle.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+                    btnToggle.classList.add('bg-slate-100', 'text-slate-700');
+                }
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.altKey && (e.key === 't' || e.key === 'T')) {
+                e.preventDefault();
+                toggleToc();
+            }
+            if (e.altKey && (e.key === 'm' || e.key === 'M')) {
+                e.preventDefault();
+                toggleEditor();
+            }
+        });
+
+        // =========================================================================
+        // EKSTRAKSI TAB & PARSING DOKUMEN MARKDOWN
+        // =========================================================================
+        function extractMarkdownTabs(text) {
+            const tabOpenRegex = /<details\b[^>]*\bid=["'](tab-[^"']+)["'][^>]*>/gi;
+            const matches = [];
+            let m;
+            while ((m = tabOpenRegex.exec(text)) !== null) {
+                matches.push({
+                    id: m[1],
+                    openStart: m.index,
+                    openEnd: m.index + m[0].length
+                });
+            }
+
+            if (matches.length === 0) {
+                return { isTabbed: false, introMd: '', tabs: [] };
+            }
+
+            const introMd = text.slice(0, matches[0].openStart).trim();
+            const tabs = [];
+
+            for (let i = 0; i < matches.length; i++) {
+                const current = matches[i];
+                const sliceEnd = (i + 1 < matches.length) ? matches[i + 1].openStart : text.length;
+                let segment = text.slice(current.openEnd, sliceEnd);
+
+                const lastCloseIdx = segment.toLowerCase().lastIndexOf('</details>');
+                if (lastCloseIdx !== -1) {
+                    segment = segment.slice(0, lastCloseIdx);
+                }
+
+                const summaryMatch = segment.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
+                let tabTitle = current.id;
+                let bodyWithoutSummary = segment.trim();
+
+                if (summaryMatch) {
+                    const sumHtml = summaryMatch[1];
+                    const hMatch = sumHtml.match(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
+                    tabTitle = (hMatch ? hMatch[1] : sumHtml).replace(/<[^>]+>/g, '').trim();
+                    bodyWithoutSummary = segment.slice(summaryMatch.index + summaryMatch[0].length).trim();
+                }
+
+                tabs.push({
+                    id: current.id,
+                    title: tabTitle,
+                    markdown: bodyWithoutSummary
+                });
+            }
+
+            return { isTabbed: tabs.length > 0, introMd, tabs };
+        }
+
+        function attachImageFallbacks(container) {
+            if (!container) return;
+            const safeFileNameRe = /^[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|gif|svg)$/i;
+            const rawRepoBase = 'https://raw.githubusercontent.com/yohanes-budi-satrio/Thunderbird-Portable/main/docs/assets/';
+            container.querySelectorAll('img').forEach(img => {
+                const initialSrc = (img.getAttribute('src') || '').trim();
+                if (!initialSrc || /^data:/i.test(initialSrc)) return;
+                const withoutQuery = initialSrc.split(/[?#]/)[0];
+                const segments = withoutQuery.split(/[\\/]/);
+                const fileName = segments[segments.length - 1] || '';
+                if (!safeFileNameRe.test(fileName) || fileName.includes('..')) return;
+
+                const candidates = [
+                    `./assets/${fileName}`,
+                    `assets/${fileName}`,
+                    `./docs/assets/${fileName}`,
+                    `../docs/assets/${fileName}`,
+                    `${rawRepoBase}${fileName}`
+                ].filter(c => c !== initialSrc);
+
+                let attemptIdx = 0;
+                img.addEventListener('error', function onImgError() {
+                    if (attemptIdx >= candidates.length) {
+                        img.removeEventListener('error', onImgError);
+                        return;
+                    }
+                    const nextSrc = candidates[attemptIdx++];
+                    img.setAttribute('src', nextSrc);
+                });
+            });
+        }
+
+        function wrapTablesForResponsiveness(container) {
+            if (!container) return;
+            const tables = container.querySelectorAll('table');
+            tables.forEach(tbl => {
+                const headerCols = tbl.querySelectorAll('thead tr:first-child th, tr:first-child th').length;
+                let wrapper = tbl.parentElement;
+                if (!wrapper || !wrapper.classList.contains('table-scroll-wrapper')) {
+                    wrapper = document.createElement('div');
+                    wrapper.className = 'table-scroll-wrapper';
+                    tbl.parentNode.insertBefore(wrapper, tbl);
+                    wrapper.appendChild(tbl);
+                }
+                wrapper.classList.toggle('wide-table', headerCols >= 7);
+            });
+        }
+
+        function buildTabFilterBar(tabs) {
+            const bar = document.getElementById('tab-filter-bar');
+            const statusBadge = document.getElementById('status-mode-badge');
+            if (!bar) return;
+
+            if (!tabs || tabs.length === 0) {
+                bar.classList.add('hidden');
+                bar.classList.remove('flex');
+                return;
+            }
+
+            bar.innerHTML = '';
+            bar.classList.remove('hidden');
+            bar.classList.add('flex');
+
+            const createBtn = (label, tabId, isActive) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.filterTabId = tabId;
+                btn.className = isActive
+                    ? 'tab-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-sm transition-all cursor-pointer'
+                    : 'tab-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-all cursor-pointer';
+                btn.textContent = label;
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.tab-filter-btn').forEach(b => {
+                        b.className = 'tab-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-all cursor-pointer';
+                    });
+                    btn.className = 'tab-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-sm transition-all cursor-pointer';
+
+                    const panes = document.querySelectorAll('.tab-pane');
+                    panes.forEach(p => {
+                        if (tabId === 'ALL' || p.id === `tab-pane-${tabId}`) {
+                            p.style.display = 'block';
+                        } else {
+                            p.style.display = 'none';
+                        }
+                    });
+
+                    if (statusBadge) {
+                        statusBadge.innerHTML = tabId === 'ALL'
+                            ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> 100% Terbuka Penuh`
+                            : `<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Filter Tab Aktif`;
+                    }
+
+                    buildTocFromPreview();
+                    if (tabId !== 'ALL') {
+                        scrollToTargetId(`tab-pane-${tabId}`);
+                    } else {
+                        const container = document.getElementById('preview-container');
+                        if (container) container.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                });
+                return btn;
+            };
+
+            bar.appendChild(createBtn(`Semua Tab (${tabs.length})`, 'ALL', true));
+            tabs.forEach(t => {
+                bar.appendChild(createBtn(t.title, t.id, false));
+            });
+        }
+
+        async function updatePreview() {
+            const rawMarkdownText = editor.value || '';
+            if (rawMarkdownText.trim().length > 0) {
+                try {
+                    localStorage.setItem(STORAGE_KEY_MD, rawMarkdownText);
+                } catch (e) { }
+            }
+
+            mermaidStore = [];
+            currentRenderRunId++;
+            const thisRunId = currentRenderRunId;
+
+            const parsed = extractMarkdownTabs(rawMarkdownText);
+
+            const sanitizeOpts = {
+                ADD_TAGS: ['svg', 'path', 'div', 'pre', 'code', 'span', 'details', 'summary', 'mark', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'blockquote', 'a', 'p', 'b', 'strong', 'i', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article', 'sub', 'sup', 'br'],
+                ADD_ATTR: ['target', 'class', 'viewBox', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'open', 'id', 'align', 'style', 'name', 'width', 'height', 'src', 'alt', 'loading', 'href', 'title', 'data-target-id', 'data-tab-id', 'data-tab-title', 'data-mermaid-idx']
+            };
+
+            let fullHtml = '';
+
+            if (!parsed.isTabbed) {
+                buildTabFilterBar([]);
+                try {
+                    const readyMd = preprocessMarkdownFeatures(rawMarkdownText);
+                    fullHtml = marked.parse(readyMd);
+                } catch (err) {
+                    console.error('Marked Parse Error:', err);
+                    fullHtml = `<div class="p-4 bg-red-50 text-red-700 rounded-lg">Gagal memproses dokumen Markdown.</div>`;
+                }
+            } else {
+                buildTabFilterBar(parsed.tabs);
+
+                if (parsed.introMd) {
+                    try {
+                        const introHtml = marked.parse(preprocessMarkdownFeatures(parsed.introMd));
+                        fullHtml += `<div id="doc-intro" class="mb-10 pb-6 border-b border-slate-200">${introHtml}</div>`;
+                    } catch (e) {
+                        console.error('Intro parse error:', e);
+                    }
+                }
+
+                fullHtml += `<div id="tabs-wrapper" class="space-y-12">`;
+                parsed.tabs.forEach((tab, idx) => {
+                    let tabHtml = '';
+                    try {
+                        const readyTabMd = preprocessMarkdownFeatures(tab.markdown);
+                        tabHtml = marked.parse(readyTabMd);
+                    } catch (e) {
+                        console.error(`Tab ${tab.id} parse error:`, e);
+                        tabHtml = `<div class="p-4 bg-red-50 text-red-700 rounded-lg">Gagal memproses markdown tab ini.</div>`;
+                    }
+
+                    const isEmptyTab = !tab.markdown || tab.markdown.replace(/#+.*$/gm, '').trim().length === 0;
+                    const emptyNotice = isEmptyTab
+                        ? `<div class="p-4 my-3 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-500 italic">Belum ada data rincian tambahan pada tab <strong>${escapeHtml(tab.title)}</strong>.</div>`
+                        : '';
+
+                    fullHtml += `
+                    <section id="tab-pane-${tab.id}" data-tab-title="${escapeHtml(tab.title)}" class="tab-pane block mb-12 scroll-mt-8" style="display: block;">
+                        <div class="tab-pane-banner bg-gradient-to-r from-slate-100 via-blue-50/70 to-slate-100 border border-slate-200 rounded-xl px-5 py-3.5 mb-6 flex items-center justify-between shadow-sm">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-3.5 h-3.5 rounded-full bg-blue-600 shrink-0 shadow-sm"></span>
+                                <h2 class="text-base sm:text-lg font-bold text-slate-800 m-0 flex items-center gap-2">${escapeHtml(tab.title)}</h2>
+                            </div>
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                                Tab ${idx + 1} dari ${parsed.tabs.length}
+                            </span>
+                        </div>
+                        <div class="tab-pane-body px-1 sm:px-2">
+                            ${tabHtml}
+                            ${emptyNotice}
+                        </div>
+                    </section>`;
+                });
+                fullHtml += `</div>`;
+            }
+
+            preview.innerHTML = DOMPurify.sanitize(fullHtml, sanitizeOpts);
+
+            attachImageFallbacks(preview);
+            wrapTablesForResponsiveness(preview);
+            buildTocFromPreview();
+            setupScrollSpy();
+            await scheduleMermaidRendering(thisRunId);
+        }
+
+        // =========================================================================
+        // GENERASI DAFTAR ISI DI SISI KIRI (TABLE OF CONTENTS BUILDER)
+        // =========================================================================
+        function buildTocFromPreview() {
+            const previewEl = document.getElementById('preview');
+            const tocContainer = document.getElementById('toc-container');
+            const countBadge = document.getElementById('toc-count-badge');
+            if (!previewEl || !tocContainer) return;
+
+            tocContainer.innerHTML = '';
+
+            const headings = previewEl.querySelectorAll('.tab-pane-banner, h1, h2, h3, h4');
+            let tocCount = 0;
+
+            headings.forEach((el, idx) => {
+                const parentPane = el.closest('.tab-pane');
+                if (parentPane && parentPane.style.display === 'none') return;
+
+                const isTabBanner = el.classList.contains('tab-pane-banner');
+                let title = '';
+                let targetId = '';
+                let level = 2;
+
+                if (isTabBanner) {
+                    const h2 = el.querySelector('h2');
+                    title = h2 ? h2.textContent.trim() : 'Tab';
+                    targetId = parentPane ? parentPane.id : `banner-${idx}`;
+                    level = 1;
+                } else {
+                    if (el.closest('.tab-pane-banner')) return;
+                    title = el.textContent.trim();
+                    if (!title) return;
+
+                    if (!el.id) {
+                        el.id = `heading-node-${idx}`;
+                    }
+                    targetId = el.id;
+
+                    const tag = el.tagName.toLowerCase();
+                    if (parentPane) {
+                        level = (tag === 'h1' || tag === 'h2') ? 2 : (tag === 'h3' ? 3 : 4);
+                    } else {
+                        level = (tag === 'h1') ? 1 : (tag === 'h2' ? 2 : (tag === 'h3' ? 3 : 4));
+                    }
+                }
+
+                tocCount++;
+
+                const link = document.createElement('a');
+                link.href = `#${targetId}`;
+                link.dataset.targetId = targetId;
+                link.dataset.level = String(level);
+
+                if (level === 1) {
+                    link.className = 'toc-item flex items-center justify-between py-1.5 px-2.5 rounded-lg text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 font-bold text-xs mt-2.5 border-l-4 border-blue-600 transition-all shadow-sm';
+                    link.innerHTML = `<span class="truncate">${escapeHtml(title)}</span><span class="text-[9px] text-blue-600 uppercase font-mono font-bold ml-1 shrink-0">Bab</span>`;
+                } else if (level === 2) {
+                    link.className = 'toc-item flex items-center py-1 px-2.5 rounded-md text-slate-700 hover:bg-slate-100 hover:text-blue-600 font-semibold text-xs pl-4 border-l border-slate-200 ml-1 transition-all';
+                    link.innerHTML = `<span class="truncate">${escapeHtml(title)}</span>`;
+                } else if (level === 3) {
+                    link.className = 'toc-item flex items-center py-0.5 px-2.5 rounded-md text-slate-600 hover:bg-slate-100 hover:text-blue-600 text-[11px] pl-6 border-l border-slate-100 ml-1 transition-all';
+                    link.innerHTML = `<span class="truncate">${escapeHtml(title)}</span>`;
+                } else {
+                    link.className = 'toc-item flex items-center py-0.5 px-2.5 rounded-md text-slate-500 hover:bg-slate-100 hover:text-blue-600 text-[10px] pl-8 ml-1 transition-all';
+                    link.innerHTML = `<span class="truncate">${escapeHtml(title)}</span>`;
+                }
+
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    scrollToTargetId(targetId);
+                });
+
+                tocContainer.appendChild(link);
+            });
+
+            if (countBadge) {
+                countBadge.textContent = `${tocCount} Bagian`;
+            }
+        }
+
+        function scrollToTargetId(targetId) {
+            const targetEl = document.getElementById(targetId);
+            if (!targetEl) return;
+            const container = document.getElementById('preview-container');
+            if (container) {
+                const targetRect = targetEl.getBoundingClientRect();
+                const containerRect = container.getBoundingClientRect();
+                const topPos = targetRect.top - containerRect.top + container.scrollTop - 18;
+                container.scrollTo({ top: Math.max(0, topPos), behavior: 'smooth' });
+            } else {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            highlightTocItem(targetId, true);
+        }
+
+        function highlightTocItem(targetId, manualScroll = false) {
+            const allItems = document.querySelectorAll('.toc-item');
+            allItems.forEach(item => {
+                const isLevel1Or2 = item.dataset.level === '1' || item.dataset.level === '2';
+                if (item.dataset.targetId === targetId) {
+                    item.classList.add('bg-blue-100', 'text-blue-700', 'font-bold');
+                    item.scrollIntoView({ behavior: manualScroll ? 'smooth' : 'auto', block: 'nearest' });
+                } else {
+                    item.classList.remove('bg-blue-100', 'text-blue-700');
+                    if (!isLevel1Or2) {
+                        item.classList.remove('font-bold');
+                    }
+                }
+            });
+        }
+
+        function filterTocItems(query) {
+            const q = (query || '').toLowerCase().trim();
+            const items = document.querySelectorAll('.toc-item');
+            items.forEach(item => {
+                const text = item.textContent.toLowerCase();
+                item.style.display = (!q || text.includes(q)) ? 'flex' : 'none';
+            });
+        }
+
+        function setupScrollSpy() {
+            if (scrollSpyAttached) return;
+            const container = document.getElementById('preview-container');
+            if (!container) return;
+
+            scrollSpyAttached = true;
+            let isTicking = false;
+            container.addEventListener('scroll', () => {
+                if (isTicking) return;
+                isTicking = true;
+                requestAnimationFrame(() => {
+                    const labelActive = document.getElementById('active-reading-section');
+                    const headings = document.querySelectorAll('#preview .tab-pane-banner, #preview h1, #preview h2, #preview h3');
+                    const containerTop = container.getBoundingClientRect().top;
+                    let currentHeading = null;
+
+                    for (const h of headings) {
+                        const parentPane = h.closest('.tab-pane');
+                        if (parentPane && parentPane.style.display === 'none') continue;
+
+                        const rect = h.getBoundingClientRect();
+                        if (rect.top - containerTop <= 80) {
+                            currentHeading = h;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    if (currentHeading) {
+                        const isBanner = currentHeading.classList.contains('tab-pane-banner');
+                        const targetId = isBanner
+                            ? currentHeading.closest('.tab-pane')?.id
+                            : currentHeading.id;
+                        const titleEl = isBanner ? currentHeading.querySelector('h2') : currentHeading;
+                        const title = titleEl ? titleEl.textContent.trim() : '';
+                        if (targetId) highlightTocItem(targetId, false);
+                        if (labelActive && title) labelActive.textContent = title;
+                    }
+                    isTicking = false;
+                });
+            }, { passive: true });
+        }
+
+        // =========================================================================
+        // RENDERING DIAGRAM MERMAID (ISOLATED STORE + LAZY & IDLE QUEUE)
+        // =========================================================================
+        async function renderSingleMermaidHost(hostEl, runId) {
+            if (!hostEl || hostEl.getAttribute('data-processed') === 'true') return;
+            if (runId !== currentRenderRunId) return;
+
+            const idx = Number(hostEl.getAttribute('data-mermaid-idx'));
+            const rawCode = mermaidStore[idx] || '';
+            if (!rawCode) return;
+
+            hostEl.setAttribute('data-processed', 'true');
+            const normalizedCode = normalizeMermaidSyntax(rawCode);
+            const svgId = `mermaid-svg-${runId}-${idx}-${Math.random().toString(36).slice(2, 7)}`;
+
+            try {
+                const { svg } = await mermaid.render(svgId, normalizedCode);
+                if (runId === currentRenderRunId) {
+                    hostEl.innerHTML = svg;
+                }
+            } catch (error) {
+                console.warn(`Mermaid render notice on diagram #${idx + 1}:`, error);
+                const orphan = document.getElementById(`d${svgId}`) || document.getElementById(svgId);
+                if (orphan) orphan.remove();
+
+                hostEl.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl my-2 text-left font-mono w-full">
+                    <div class="font-bold flex items-center gap-1.5 text-amber-800 mb-1">
+                        <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        Diagram #${idx + 1} Memerlukan Penyesuaian Sintaks
+                    </div>
+                    <span class="text-slate-600 block text-[11px] mb-2 leading-relaxed">${escapeHtml(error.message || 'Sintaks Mermaid belum valid')}</span>
+                    <pre class="bg-white p-2.5 rounded-lg border border-amber-200 text-[11px] overflow-x-auto text-slate-700 leading-normal">${escapeHtml(rawCode)}</pre>
+                </div>`;
+            }
+        }
+
+        function updateMermaidProgressBadge() {
+            const badge = document.getElementById('mermaid-progress-badge');
+            const dot = document.getElementById('mermaid-progress-dot');
+            const text = document.getElementById('mermaid-progress-text');
+            if (!badge || !text) return;
+
+            const total = mermaidStore.length;
+            if (total === 0) {
+                badge.classList.add('hidden');
+                return;
+            }
+
+            const done = document.querySelectorAll('#preview .mermaid-host[data-processed="true"]').length;
+            badge.classList.remove('hidden');
+            badge.classList.add('flex');
+
+            if (done < total) {
+                text.textContent = `Diagram: ${done}/${total}`;
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-blue-500 animate-ping';
+            } else {
+                text.textContent = `${total} Diagram Siap`;
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+            }
+        }
+
+        async function scheduleMermaidRendering(runId) {
+            if (mermaidObserver) {
+                mermaidObserver.disconnect();
+            }
+
+            const hosts = Array.from(document.querySelectorAll('#preview .mermaid-host:not([data-processed="true"])'));
+            updateMermaidProgressBadge();
+            if (hosts.length === 0) return;
+
+            const rootContainer = document.getElementById('preview-container');
+            mermaidObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const el = entry.target;
+                        mermaidObserver.unobserve(el);
+                        renderSingleMermaidHost(el, runId).then(updateMermaidProgressBadge);
+                    }
+                });
+            }, { root: rootContainer, rootMargin: '400px 0px' });
+
+            hosts.forEach(h => mermaidObserver.observe(h));
+
+            for (let i = 0; i < hosts.length; i++) {
+                if (runId !== currentRenderRunId) return;
+                const el = hosts[i];
+                if (el.getAttribute('data-processed') !== 'true') {
+                    await renderSingleMermaidHost(el, runId);
+                    updateMermaidProgressBadge();
+                    if (i % 2 === 1) {
+                        await new Promise(r => setTimeout(r, 12));
+                    }
+                }
+            }
+        }
+
+        async function ensureAllMermaidRenderedBeforePrint() {
+            const pending = Array.from(document.querySelectorAll('#preview .mermaid-host:not([data-processed="true"])'));
+            for (const el of pending) {
+                await renderSingleMermaidHost(el, currentRenderRunId);
+                updateMermaidProgressBadge();
+            }
+        }
+
+        // =========================================================================
+        // FITUR CETAK / SIMPAN PDF (A4 BAKU)
+        // =========================================================================
+        function openPrintModal() {
+            const modal = document.getElementById('modal-print');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closePrintModal() {
+            const modal = document.getElementById('modal-print');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function startPrintFromModal() {
+            const labelBtn = document.getElementById('label-confirm-print');
+            if (labelBtn) labelBtn.textContent = 'Menyiapkan seluruh diagram...';
+
+            await ensureAllMermaidRenderedBeforePrint();
+
+            if (labelBtn) labelBtn.textContent = 'Mulai Cetak / Simpan PDF';
+            const selectedOrientation = document.querySelector('input[name="printOrientation"]:checked')?.value || 'landscape';
+            executePrint(selectedOrientation);
+        }
+
+        function groupPrintBlocks() {
+            unwrapPrintBlocks();
+            const previewEl = document.getElementById('preview');
+            if (!previewEl) return;
+            const headings = previewEl.querySelectorAll('h2, h3, h4');
+
+            headings.forEach(h => {
+                if (h.closest('.print-block')) return;
+                let next = h.nextElementSibling;
+                let toWrap = [h];
+
+                while (next && (next.tagName === 'P' || next.classList.contains('mermaid-host') || next.tagName === 'BLOCKQUOTE')) {
+                    toWrap.push(next);
+                    if (next.classList.contains('mermaid-host')) break;
+                    next = next.nextElementSibling;
+                }
+
+                if (toWrap.some(el => el.classList && el.classList.contains('mermaid-host'))) {
+                    const block = document.createElement('div');
+                    block.className = 'print-block';
+                    h.parentNode.insertBefore(block, h);
+                    toWrap.forEach(el => block.appendChild(el));
+                }
+            });
+        }
+
+        function unwrapPrintBlocks() {
+            document.querySelectorAll('.print-block').forEach(block => {
+                const parent = block.parentNode;
+                while (block.firstChild) {
+                    parent.insertBefore(block.firstChild, block);
+                }
+                parent.removeChild(block);
+            });
+        }
+
+        function applyPrintTableFit(orientation = 'landscape') {
+            const previewEl = document.getElementById('preview');
+            if (!previewEl) return;
+
+            const isPortrait = orientation === 'portrait';
+            const targetPx = isPortrait ? 655 : 980;
+            document.documentElement.style.setProperty('--print-target-width', `${targetPx}px`);
+            document.body.classList.add('printing-active');
+
+            const tables = previewEl.querySelectorAll('table');
+            tables.forEach(tbl => {
+                tbl.style.zoom = '';
+                tbl.removeAttribute('data-print-fitted');
+            });
+
+            void previewEl.offsetWidth;
+
+            tables.forEach(tbl => {
+                const sw = tbl.scrollWidth;
+                if (sw > targetPx) {
+                    const ratio = Math.max(0.45, Math.min(1, (targetPx / sw) * 0.985));
+                    tbl.style.zoom = ratio.toFixed(3);
+                }
+                tbl.setAttribute('data-print-fitted', '1');
+            });
+        }
+
+        function resetPrintTableFit() {
+            document.body.classList.remove('printing-active');
+            document.documentElement.style.removeProperty('--print-target-width');
+            const previewEl = document.getElementById('preview');
+            if (!previewEl) return;
+            previewEl.querySelectorAll('table').forEach(tbl => {
+                tbl.style.zoom = '';
+                tbl.removeAttribute('data-print-fitted');
+            });
+        }
+
+        function executePrint(orientation = 'landscape') {
+            closePrintModal();
+
+            if (window.getSelection) {
+                window.getSelection().removeAllRanges();
+            }
+
+            let dynamicPageStyle = document.getElementById('dynamic-print-page-style');
+            if (!dynamicPageStyle) {
+                dynamicPageStyle = document.createElement('style');
+                dynamicPageStyle.id = 'dynamic-print-page-style';
+                document.head.appendChild(dynamicPageStyle);
+            }
+
+            if (orientation === 'landscape') {
+                dynamicPageStyle.textContent = `@page { size: A4 landscape; margin: 1cm 1cm 1cm 2cm; }`;
+                document.body.classList.add('print-landscape');
+                document.body.classList.remove('print-portrait');
+            } else {
+                dynamicPageStyle.textContent = `@page { size: A4 portrait; margin: 1cm 1cm 1cm 2cm; }`;
+                document.body.classList.add('print-portrait');
+                document.body.classList.remove('print-landscape');
+            }
+
+            groupPrintBlocks();
+            applyPrintTableFit(orientation);
+
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        window.print();
+                        const restoreState = () => {
+                            resetPrintTableFit();
+                            unwrapPrintBlocks();
+                            document.body.classList.remove('print-landscape', 'print-portrait');
+                            window.removeEventListener('afterprint', restoreState);
+                        };
+                        window.addEventListener('afterprint', restoreState, { once: true });
+                        setTimeout(restoreState, 3000);
+                    }, 150);
+                });
+            });
+        }
+
+        window.addEventListener('beforeprint', () => {
+            groupPrintBlocks();
+            if (!document.body.classList.contains('printing-active')) {
+                const orient = document.body.classList.contains('print-portrait') ? 'portrait' : 'landscape';
+                applyPrintTableFit(orient);
+            }
+        });
+        window.addEventListener('afterprint', () => {
+            resetPrintTableFit();
+            unwrapPrintBlocks();
+            document.body.classList.remove('print-landscape', 'print-portrait');
+        });
+
+        // =========================================================================
+        // EVENT LISTENERS, DRAG-AND-DROP & MULTI-PATH AUTO LOADER
+        // =========================================================================
+        let inputTimeout = null;
+        editor.addEventListener('input', () => {
+            clearTimeout(inputTimeout);
+            inputTimeout = setTimeout(updatePreview, 350);
+        });
+
+        function handleFileObject(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (event) {
+                editor.value = event.target.result;
+                updatePreview();
+            };
+            reader.readAsText(file);
+        }
+
+        fileUpload.addEventListener('change', function (e) {
+            handleFileObject(e.target.files[0]);
+            e.target.value = '';
+        });
+
+        const dropOverlay = document.getElementById('drop-overlay');
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (dropOverlay) {
+                dropOverlay.classList.remove('hidden');
+                dropOverlay.classList.add('flex');
+            }
+        });
+        window.addEventListener('dragleave', (e) => {
+            if (e.relatedTarget === null && dropOverlay) {
+                dropOverlay.classList.add('hidden');
+                dropOverlay.classList.remove('flex');
+            }
+        });
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            if (dropOverlay) {
+                dropOverlay.classList.add('hidden');
+                dropOverlay.classList.remove('flex');
+            }
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleFileObject(e.dataTransfer.files[0]);
+            }
+        });
+
+        async function tryAutoLoadMarkdown() {
+            const candidatePaths = ['./README.md', 'README.md', '../docs/README.md'];
+            for (const path of candidatePaths) {
+                try {
+                    const res = await fetch(path);
+                    if (res.ok) {
+                        const text = await res.text();
+                        if (text && text.trim().length > 0) {
+                            editor.value = text;
+                            updatePreview();
+                            return;
+                        }
+                    }
+                } catch (e) { }
+            }
+
+            try {
+                const cached = localStorage.getItem(STORAGE_KEY_MD);
+                if (cached && cached.trim().length > 0) {
+                    editor.value = cached;
+                    updatePreview();
+                    return;
+                }
+            } catch (e) { }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('input[name="printOrientation"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    const lblLand = document.getElementById('label-orient-landscape');
+                    const lblPort = document.getElementById('label-orient-portrait');
+                    const badgeFormat = document.getElementById('badge-paper-format');
+                    if (e.target.value === 'landscape') {
+                        lblLand.className = 'flex items-start gap-2.5 p-3 border-2 border-emerald-500 bg-emerald-50/50 rounded-xl cursor-pointer hover:bg-emerald-50 transition-all';
+                        lblPort.className = 'flex items-start gap-2.5 p-3 border-2 border-slate-200 bg-white rounded-xl cursor-pointer hover:bg-slate-50 transition-all';
+                        if (badgeFormat) badgeFormat.textContent = 'A4 Landscape (Mendatar)';
+                    } else {
+                        lblPort.className = 'flex items-start gap-2.5 p-3 border-2 border-emerald-500 bg-emerald-50/50 rounded-xl cursor-pointer hover:bg-emerald-50 transition-all';
+                        lblLand.className = 'flex items-start gap-2.5 p-3 border-2 border-slate-200 bg-white rounded-xl cursor-pointer hover:bg-slate-50 transition-all';
+                        if (badgeFormat) badgeFormat.textContent = 'A4 Portrait (Tegak)';
+                    }
+                });
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    const modal = document.getElementById('modal-print');
+                    if (modal && !modal.classList.contains('hidden')) {
+                        closePrintModal();
+                    }
+                }
+            });
+
+            tryAutoLoadMarkdown();
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,19 @@
+# Berkas sementara & cadangan
+*.tmp
+*.log
+*.bak
+portable-tools/backup/
+
+# Lock runtime & file jurnal sementara SQLite Thunderbird
+Profile/parent.lock
+Profile/*.sqlite-shm
+Profile/*.sqlite-wal
+Profile/*.sqlite-journal
+
+# Cache runtime & laporan crash lokal
+Profile/cache2/
+Profile/startupCache/
+Profile/shader-cache/
+Profile/crashes/
+Profile/minidumps/
+Profile/saved-telemetry-pings/
